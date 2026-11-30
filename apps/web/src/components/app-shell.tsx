@@ -12,7 +12,7 @@ import { Button } from './ui/button';
 
 const NAV = [
   { href: '/chat', label: 'Consultar', icon: MessagesSquare, role: 'viewer' },
-  { href: '/documentos', label: 'Biblioteca', icon: FileText, role: 'viewer' },
+  { href: '/acervo', label: 'Acervo', icon: FileText, role: 'viewer' },
   { href: '/admin', label: 'Painel', icon: BarChart3, role: 'analyst' },
   { href: '/admin/avaliacoes', label: 'Avaliações', icon: FlaskConical, role: 'analyst' },
   { href: '/admin/configuracoes', label: 'Configurações', icon: Settings, role: 'analyst' },

@@ -1,4 +1,4 @@
-import { amendmentOnly, buildActLinks, type ActRelationInput } from '@rag/shared';
+import { amendmentEmenta, amendmentOnly, buildActLinks, type ActRelationInput } from '@rag/shared';
 import { describe, expect, it } from 'vitest';
 
 function act(partial: Partial<ActRelationInput> & Pick<ActRelationInput, 'externalId' | 'documentNumber'>): ActRelationInput {
@@ -12,6 +12,15 @@ function act(partial: Partial<ActRelationInput> & Pick<ActRelationInput, 'extern
     ...partial,
   };
 }
+
+describe('ementa no cabeçalho do trecho', () => {
+  it('guarda a alteração e deixa de fora a ementa que institui', () => {
+    expect(amendmentEmenta('PORTARIA Nº 166, DE 01 DE ABRIL DE 2025 Altera a Portaria nº 45, de 16 de fevereiro de 2024.')).toBe(
+      'Altera a Portaria nº 45, de 16 de fevereiro de 2024.',
+    );
+    expect(amendmentEmenta('Institui diretrizes para o agendamento.')).toBeNull();
+  });
+});
 
 describe('vínculos entre atos', () => {
   const pai = act({
@@ -70,14 +79,14 @@ describe('vínculos entre atos', () => {
     expect(links.some((link) => link.parentExternalId === link.childExternalId)).toBe(false);
   });
 
-  it('incorpora a alteração quando o pai tem o texto consolidado', () => {
-    expect(links).toEqual(expect.arrayContaining([expect.objectContaining({ parentExternalId: 13905, childExternalId: 3, kind: 'alteracao', incorporated: true })]));
+  it('liga a alteração sem tratá-la como incorporada só pela ementa', () => {
+    expect(links).toEqual(expect.arrayContaining([expect.objectContaining({ parentExternalId: 13905, childExternalId: 3, kind: 'alteracao', incorporated: false })]));
   });
 
   it('trata a revogação de um anexo como alteração do ato, e mantém na lista o ato que também designa', () => {
     expect(links).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ parentExternalId: 5, childExternalId: 4, kind: 'alteracao', incorporated: true }),
+        expect.objectContaining({ parentExternalId: 5, childExternalId: 4, kind: 'alteracao', incorporated: false }),
         expect.objectContaining({ parentExternalId: 6, childExternalId: 7, kind: 'revogacao', incorporated: false }),
       ]),
     );
@@ -87,6 +96,8 @@ describe('vínculos entre atos', () => {
   it('reconhece a alteração mesmo quando a ementa começa pelo título da própria portaria', () => {
     expect(amendmentOnly('PORTARIA Nº 163, DE 31 DE março DE 2025 Altera a Portaria n.º 45, de 16 de fevereiro de 2024.')).toBe(true);
     expect(amendmentOnly('Portaria publicada no portal Legisla Goiás — CLIQUE AQUI para acessar o documento. PORTARIA Nº 317, DE 23 DE JULHO DE 2025 Altera a Portaria nº 45, de 16 de fevereiro de 2024.')).toBe(true);
+    expect(amendmentOnly('Retifica erros materiais e altera pontualmente a distribuição de função comissionada constante da Portaria DGPP nº 319, de 2 de outubro de 2026.')).toBe(true);
+    expect(amendmentOnly('Retifica a Portaria nº 319, de 2 de outubro de 2026, e institui nova tabela.')).toBe(false);
     const titled = buildActLinks([
       pai,
       act({
@@ -95,10 +106,10 @@ describe('vínculos entre atos', () => {
         description: 'PORTARIA Nº 163, DE 31 DE março DE 2025 Altera a Portaria n.º 45, de 16 de fevereiro de 2024.',
       }),
     ]);
-    expect(titled).toEqual(expect.arrayContaining([expect.objectContaining({ parentExternalId: 13905, childExternalId: 8, incorporated: true })]));
+    expect(titled).toEqual(expect.arrayContaining([expect.objectContaining({ parentExternalId: 13905, childExternalId: 8, incorporated: false })]));
   });
 
-  it('não incorpora alteração cujo pai não tem PDF consolidado', () => {
+  it('não incorpora alteração só porque a pai tem PDF do Legisla', () => {
     const semPdf = buildActLinks([
       act({ externalId: 10, documentNumber: '45/2024', fileKind: 'pdf', description: 'Institui diretrizes.' }),
       act({ externalId: 11, documentNumber: '155/2024', description: 'Altera a Portaria nº 45, de 16 de fevereiro de 2024.' }),

@@ -258,7 +258,7 @@ export default function DocumentDetailPage() {
       toast.success('Documento desanexado. O ato continua na lista do site.');
       void qc.invalidateQueries({ queryKey: ['documents'] });
       void qc.invalidateQueries({ queryKey: ['catalog'] });
-      router.push('/documentos');
+      router.push('/acervo');
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -297,8 +297,8 @@ export default function DocumentDetailPage() {
   return (
     <div className="mx-auto flex h-full max-w-6xl flex-col gap-4 overflow-y-auto p-4 md:p-6">
       <div>
-        <Link href="/documentos" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-4" /> Biblioteca
+        <Link href="/acervo" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" /> Acervo
         </Link>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

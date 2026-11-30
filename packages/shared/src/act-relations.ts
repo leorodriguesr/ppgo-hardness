@@ -44,6 +44,9 @@ export interface ActRelationLink {
   childExternalId: number;
   kind: ActLinkKind;
   incorporated: boolean;
+  /** Trecho da pai que comprova a incorporação. */
+  evidenceQuote: string | null;
+  evidencePage: number | null;
   origin: 'ementa' | 'revoked_by';
 }
 
@@ -60,10 +63,18 @@ function operativeText(ementa: string): string {
   return text.trim();
 }
 
-/** A ementa só trata de mudar outro ato. "que designa" descreve o ato citado; "e designa" é outro assunto. */
+/** Ementa que diz o que o ato muda em outro. Entra no cabeçalho do trecho indexado. */
+export function amendmentEmenta(description: string | null | undefined): string | null {
+  const text = operativeText(description ?? '').replace(/\s+/g, ' ').trim();
+  if (!/^(?:altera|acrescenta|inclui|revoga)\b/iu.test(text)) return null;
+  return text.slice(0, 320);
+}
+
+/** A ementa só trata de mudar outro ato. "que designa" descreve o ato citado; "e designa" é outro assunto. "Retifica e altera" a mesma portaria continua sendo só alteração. */
 export function amendmentOnly(ementa: string | null): boolean {
   const text = operativeText(ementa ?? '');
-  if (!/^(?:altera|acrescenta|inclui|revoga\s+(?:o|a|os|as)\s+(?:anexo|art(?:igo)?|§))/iu.test(text)) return false;
+  if (!/^(?:altera|acrescenta|inclui|retifica|revoga\s+(?:o|a|os|as)\s+(?:anexo|art(?:igo)?|§))/iu.test(text)) return false;
+  if (/^retifica\b/iu.test(text)) return !/\s+e\s+(?:designa|institui|nomeia|concede|cria|homologa|disp[oõ]e|autoriza|estabelece|declara|exonera|revoga)\b/iu.test(text);
   return !SECOND_ACTION_RE.test(text);
 }
 
@@ -98,7 +109,7 @@ function relationText(ementa: string): string {
   return trimmed;
 }
 
-function citedActs(text: string): CitedAct[] {
+export function citedActs(text: string): CitedAct[] {
   const found: CitedAct[] = [];
   for (const match of text.matchAll(CITE_RE)) {
     const documentType = documentTypeOf(match[1] ?? '');
@@ -151,11 +162,7 @@ function rank(act: ActRelationInput): number {
   return (act.source === 'legisla' ? 4 : 0) + (act.fileKind === 'legisla' ? 2 : 0) + (act.validityStatus === 'vigente' ? 1 : 0);
 }
 
-function keyOf(source: string, externalId: number): string {
-  return `${source}:${externalId}`;
-}
-
-/** Monta os vínculos a partir das ementas e da faixa "revogado por". Sem efeito colateral. */
+/** Monta os vínculos a partir das ementas e da faixa "revogado por". Não decide incorporação: isso depende do texto da pai. */
 export function buildActLinks(acts: ActRelationInput[]): ActRelationLink[] {
   const byNumber = new Map<string, ActRelationInput>();
   for (const act of acts) {
@@ -178,6 +185,8 @@ export function buildActLinks(acts: ActRelationInput[]): ActRelationLink[] {
       childExternalId: child.externalId,
       kind,
       incorporated: false,
+      evidenceQuote: null,
+      evidencePage: null,
       origin,
     });
   };
@@ -198,27 +207,6 @@ export function buildActLinks(acts: ActRelationInput[]): ActRelationLink[] {
         if (parent) add(parent, act, 'revogacao', 'revoked_by');
       }
     }
-  }
-
-  const alterations = new Map<string, ActRelationLink[]>();
-  for (const link of links.values()) {
-    if (link.kind !== 'alteracao') continue;
-    const id = keyOf(link.childSource, link.childExternalId);
-    const group = alterations.get(id) ?? [];
-    group.push(link);
-    alterations.set(id, group);
-  }
-  const byIdentity = new Map(acts.map((act) => [keyOf(act.source, act.externalId), act]));
-  for (const [childId, group] of alterations) {
-    if (group.length !== 1) continue;
-    const link = group[0];
-    if (!link) continue;
-    const child = byIdentity.get(childId);
-    const parent = byIdentity.get(keyOf(link.parentSource, link.parentExternalId));
-    if (!child || !parent) continue;
-    if (child.validityStatus === 'revogado' || parent.fileKind !== 'legisla') continue;
-    if (!amendmentOnly(child.description)) continue;
-    link.incorporated = true;
   }
 
   return [...links.values()];

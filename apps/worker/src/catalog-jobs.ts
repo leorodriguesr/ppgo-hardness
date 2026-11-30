@@ -1,5 +1,5 @@
 import { createProcessingJob, setJobQueueId } from '@rag/database';
-import { QUEUES, refreshIndexedAct, syncCatalogSite, type CatalogRefreshRequest, type IngestionJobData, type Runtime } from '@rag/rag';
+import { QUEUES, attachCatalogCompanion, refreshIndexedAct, syncCatalogSite, type CatalogRefreshRequest, type IngestionJobData, type Runtime } from '@rag/rag';
 import { Queue, type Job } from 'bullmq';
 import type { Redis } from 'ioredis';
 
@@ -31,7 +31,11 @@ export function enqueueCatalogRefresh(refresh: Queue<CatalogRefreshRequest>) {
     const jobId =
       request.reason === 'align'
         ? `align-${request.source}-${request.externalId}`
-        : `refresh-${request.source}-${request.externalId}-${jobSuffix(request.etag)}`;
+        : request.reason === 'relations'
+          ? `relations-${request.source}-${request.externalId}-${jobSuffix(request.slot ?? 'dia')}`
+          : request.reason === 'companion'
+            ? `companion-${request.source}-${request.externalId}`
+            : `refresh-${request.source}-${request.externalId}-${jobSuffix(request.etag)}`;
     try {
       await refresh.add('refresh', request, {
         jobId,
@@ -53,6 +57,7 @@ export function processCatalogSync(runtime: Runtime, refresh: Queue<CatalogRefre
       db: runtime.db,
       signal,
       enqueueRefresh: enqueueCatalogRefresh(refresh),
+      deleteStoredFile: (key) => runtime.storage.delete(key),
     }).then((stats) => {
       runtime.logger.info({ jobId: job.id, ...stats }, 'catalog sync finished');
       return stats;
@@ -61,7 +66,10 @@ export function processCatalogSync(runtime: Runtime, refresh: Queue<CatalogRefre
 
 export function processCatalogRefresh(runtime: Runtime, ingestion: Queue<IngestionJobData>) {
   return async (job: Job<CatalogRefreshRequest>) => {
-    const result = await refreshIndexedAct(runtime, job.data.source, job.data.externalId);
+    const result =
+      job.data.reason === 'companion' && job.data.joinedTo
+        ? await attachCatalogCompanion(runtime, { source: job.data.source, externalId: job.data.externalId }, job.data.joinedTo)
+        : await refreshIndexedAct(runtime, job.data.source, job.data.externalId);
     if (!result?.versionId) return result;
     const jobId = await createProcessingJob(runtime.db, result.versionId, 'ingest');
     const data: IngestionJobData = { jobId, versionId: result.versionId };

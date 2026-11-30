@@ -9,7 +9,7 @@ import { formatDate } from '@/lib/utils';
 
 function RelationLine({ act, label }: { act: CatalogRelationAct; label: string }) {
   const title = act.documentId ? (
-    <Link href={`/documentos/${act.documentId}`} className="font-medium hover:underline">
+    <Link href={`/acervo/${act.documentId}`} className="font-medium hover:underline">
       {act.title}
     </Link>
   ) : (
@@ -17,7 +17,9 @@ function RelationLine({ act, label }: { act: CatalogRelationAct; label: string }
   );
   return (
     <li className="text-sm">
-      <span className="text-muted-foreground">{label} · </span>
+      <span className="text-muted-foreground" title={act.evidenceQuote ? `${act.evidenceQuote}${act.evidencePage ? ` (p. ${act.evidencePage})` : ''}` : undefined}>
+        {label} ·{' '}
+      </span>
       {title}
       {act.publicationDate ? <span className="text-muted-foreground"> · {formatDate(act.publicationDate)}</span> : null}
     </li>

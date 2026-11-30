@@ -11,6 +11,7 @@ import {
   type PageDto,
   type Paginated,
   type ProcessingEventDto,
+  amendmentEmenta,
 } from '@rag/shared';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../client';
@@ -34,8 +35,10 @@ export interface StoredFileInput {
   sha256: string;
 }
 
-export function buildContextHeader(doc: { title: string; documentNumber: string | null; documentType: string }): string {
-  return [doc.documentNumber, doc.title].filter(Boolean).join(' — ');
+export function buildContextHeader(doc: { title: string; documentNumber: string | null; documentType: string; description?: string | null }): string {
+  const head = [doc.documentNumber, doc.title].filter(Boolean).join(' — ');
+  const ementa = amendmentEmenta(doc.description);
+  return ementa ? `${head}\n${ementa}` : head;
 }
 
 export async function findVersionBySha(db: Database, sha256: string): Promise<{ documentId: string; versionId: string } | null> {
@@ -235,6 +238,7 @@ export async function updateDocumentMetadata(
       title: patch.title ?? doc.title,
       documentNumber: patch.documentNumber !== undefined ? patch.documentNumber : doc.documentNumber,
       documentType: patch.documentType ?? doc.documentType,
+      description: patch.description !== undefined ? patch.description : doc.description,
     });
     if (header === oldHeader) return { headerChanged: false };
     // O cabeçalho entra no texto de embedding: os vetores serão recalculados pelo worker.

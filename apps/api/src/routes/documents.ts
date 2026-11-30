@@ -12,6 +12,7 @@ import {
   listProcessingEvents,
   resetVersionForReprocess,
   detachCatalogDocument,
+  catalogDocumentsLeavingChat,
   softDeleteDocument,
   updateDocumentMetadata,
 } from '@rag/database';
@@ -90,29 +91,39 @@ export const documentRoutes: FastifyPluginAsyncZod<{ deps: AppDeps }> = async (a
     { onRequest: requireRole('admin'), schema: { params: idParams, querystring: z.object({ hard: z.enum(['true', 'false']).optional() }), tags: ['documentos'] } },
     async (req, reply) => {
       await accessibleDocument(deps, req.params.id, req.principal);
-      await detachCatalogDocument(db, req.params.id);
-      if (req.query.hard === 'true') {
-        const res = await hardDeleteDocument(db, req.params.id);
-        if (!res) throw new AppError('NOT_FOUND', 'Documento não encontrado.');
-        const failures: string[] = [];
-        for (const key of res.storageKeys) await storage.delete(key).catch(() => failures.push(key));
-        if (failures.length) req.log.warn({ count: failures.length }, 'storage cleanup failed for some files');
-        await audit(req, 'document.delete.hard', req.params.id, { files: res.storageKeys.length, storageFailures: failures.length });
-      } else {
-        await softDeleteDocument(db, req.params.id);
-        await audit(req, 'document.delete.soft', req.params.id);
+      const plan = await catalogDocumentsLeavingChat(db, req.params.id);
+      if (plan.blockedBy) throw new AppError('CONFLICT', `Esta portaria sai do chat junto com ${plan.blockedBy}.`);
+      const hard = req.query.hard === 'true';
+      let files = 0;
+      for (const documentId of plan.documentIds) {
+        await detachCatalogDocument(db, documentId);
+        if (hard) {
+          const res = await hardDeleteDocument(db, documentId);
+          if (!res && documentId === req.params.id) throw new AppError('NOT_FOUND', 'Documento não encontrado.');
+          for (const key of res?.storageKeys ?? []) await storage.delete(key).catch(() => {});
+          files += res?.storageKeys.length ?? 0;
+        } else {
+          await softDeleteDocument(db, documentId);
+        }
       }
+      await audit(req, hard ? 'document.delete.hard' : 'document.delete.soft', req.params.id, { files, documents: plan.documentIds.length });
       return reply.status(204).send();
     },
   );
 
   app.post('/documents/:id/detach', { onRequest: requireRole('admin'), schema: { params: idParams, tags: ['documentos'] } }, async (req, reply) => {
     await accessibleDocument(deps, req.params.id, req.principal);
-    await detachCatalogDocument(db, req.params.id);
-    const res = await hardDeleteDocument(db, req.params.id);
-    if (!res) throw new AppError('NOT_FOUND', 'Documento não encontrado.');
-    for (const key of res.storageKeys) await storage.delete(key).catch(() => {});
-    await audit(req, 'document.detach', req.params.id, { files: res.storageKeys.length });
+    const plan = await catalogDocumentsLeavingChat(db, req.params.id);
+    if (plan.blockedBy) throw new AppError('CONFLICT', `Esta portaria sai do chat junto com ${plan.blockedBy}.`);
+    let files = 0;
+    for (const documentId of plan.documentIds) {
+      await detachCatalogDocument(db, documentId);
+      const res = await hardDeleteDocument(db, documentId);
+      if (!res && documentId === req.params.id) throw new AppError('NOT_FOUND', 'Documento não encontrado.');
+      for (const key of res?.storageKeys ?? []) await storage.delete(key).catch(() => {});
+      files += res?.storageKeys.length ?? 0;
+    }
+    await audit(req, 'document.detach', req.params.id, { files, documents: plan.documentIds.length });
     return reply.status(204).send();
   });
 

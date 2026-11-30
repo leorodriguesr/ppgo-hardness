@@ -18,6 +18,7 @@
     "db:migrate": "npm run migrate -w @rag/database",
     "db:seed": "npm run seed -w @rag/database",
     "catalog:import": "tsx scripts/import-catalog.ts",
+    "catalog:simular": "tsx scripts/simula-chat.ts",
     "dev:up": "bash scripts/dev.sh up",
     "dev:down": "bash scripts/dev.sh down",
     "dev:status": "bash scripts/dev.sh status",

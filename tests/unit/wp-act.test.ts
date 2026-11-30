@@ -1,4 +1,4 @@
-import { decideSiteUpdate, parseWpPost, preferDescription, type StoredSiteAct } from '@rag/shared';
+import { decideSiteUpdate, isIgnoredSitePost, parseWpPost, preferDescription, type StoredSiteAct } from '@rag/shared';
 import { describe, expect, it } from 'vitest';
 
 const indexed: StoredSiteAct = {
@@ -13,6 +13,11 @@ const indexed: StoredSiteAct = {
 };
 
 describe('publicação do site', () => {
+  it('desconsidera a Portaria nº 157 de 03 de maio de 2023, publicada com o ano errado', () => {
+    expect(isIgnoredSitePost(165588)).toBe(true);
+    expect(isIgnoredSitePost(173089)).toBe(false);
+  });
+
   it('lê o link do Legisla, a ementa e não trata a revogação feita pelo próprio ato', () => {
     const act = parseWpPost({
       id: 173074,

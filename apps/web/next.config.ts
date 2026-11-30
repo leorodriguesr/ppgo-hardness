@@ -18,6 +18,12 @@ const config: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
+  async redirects() {
+    return [
+      { source: '/documentos', destination: '/acervo', permanent: false },
+      { source: '/documentos/:path*', destination: '/acervo/:path*', permanent: false },
+    ];
+  },
 };
 
 export default config;

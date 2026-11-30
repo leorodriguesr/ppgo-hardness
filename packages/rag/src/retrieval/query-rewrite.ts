@@ -64,6 +64,9 @@ export function withConversationTopic(question: string, candidate: string, histo
   if (!/^e\s+/i.test(question.trim())) return candidate;
   const prev = [...history].reverse().find((h) => h.role === 'user');
   if (!prev) return candidate;
+  const prevFold = unaccent(prev.content);
+  const shifted = /^e\s+se\b/i.test(question.trim()) && conversationTopicTerms(question).some((t) => !prevFold.includes(unaccent(t)));
+  if (shifted) return candidate;
   const hay = unaccent(candidate);
   const missing = conversationTopicTerms(prev.content).filter((t) => !hay.includes(unaccent(t)));
   if (missing.length === 0) return candidate;

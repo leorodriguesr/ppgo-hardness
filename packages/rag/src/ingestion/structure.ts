@@ -46,6 +46,30 @@ const HEADING_LEVEL: Record<string, number> = { titulo: 1, anexo: 1, capitulo: 2
 const POP_SECTION = /^(material necess[aá]rio|atividades cr[ií]ticas|sequ[eê]ncia das a[cç][oõ]es(?:\s+de\s+[\p{L}\s]{0,60})?|fundamenta[cç][aã]o legal|resultados esperados|a[cç][oõ]es corretivas|possibilidades? de erros?)$/iu;
 
 /**
+ * Título curto em caixa alta, sem pontuação de frase.
+ * O POP oficial sai do site inteiro em maiúsculas; frase, item numerado e
+ * linha quebrada no meio da oração não são título.
+ */
+export function isAllCapsTitle(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim();
+  const letters = t.replace(/[^\p{L}]/gu, '');
+  if (letters.length < 4 || t.length > 80) return false;
+  if (letters !== letters.toLocaleUpperCase('pt-BR')) return false;
+  if (/[.,;:!?]/.test(t)) return false;
+  if (/^(?:\d{1,3}[.)]|[A-Za-z][.)])\s+\S/.test(t)) return false;
+  return t.split(/\s+/).length <= 4;
+}
+
+/** Linha de corpo que o extrator pode ter marcado como título. O texto precisa permanecer no trecho. */
+export function isSentenceLine(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (!t) return false;
+  if (/^(?:\d{1,3}[.)]|[A-Za-z][.)])\s+\S/.test(t)) return true;
+  if (/[.,;:!?]/.test(t)) return true;
+  return t.split(/\s+/).length > 8;
+}
+
+/**
  * Reconhece o título de um procedimento e as seções padronizadas do POP.
  * O número de segmentos (4.5 contra 4.4.1) define o nível, para o subtítulo
  * não substituir o procedimento pai.
@@ -53,7 +77,7 @@ const POP_SECTION = /^(material necess[aá]rio|atividades cr[ií]ticas|sequ[eê]
 export function classifyProcedureHeading(text: string): { level: number; label: string } | null {
   const t = text.replace(/\s+/g, ' ').trim();
   if (t.length === 0 || t.length > 140 || /p[aá]g\.?\s*\d/i.test(t) || /\.{3,}/.test(t)) return null;
-  if (/^procedimento operacional padr[aã]o\s+n[º°o.]?\s*\d+\b/iu.test(t)) return { level: 2, label: t.slice(0, 200) };
+  if (/^procedimento operacional padr[aã]o\b/iu.test(t)) return { level: 2, label: t.slice(0, 200) };
   const numbered = /^(\d{1,2}(?:\.\d{1,2})+)\.?\s+\p{Lu}/u.exec(t);
   if (numbered && !/[.;,]$/.test(t) && t.split(/\s+/).length <= 16) {
     const depth = numbered[1]!.split('.').length;
@@ -263,6 +287,20 @@ export function buildUnits(elements: StructElement[]): StructUnit[] {
     // a lista de nomes ficaria num trecho sem o assunto e a busca não a traz.
     if (el.type === 'heading' && current?.kind === 'article' && isWrappedTableCaption(el.text) && tableBeforeNextArticle(elements, i + 1)) {
       current.elements.push({ ...el, type: 'text' });
+      continue;
+    }
+    if (el.type === 'heading' && isSentenceLine(el.text) && !classifyProcedureHeading(headingText(el)) && classifyLegalLine(headingText(el))?.type !== 'heading') {
+      const asText = { ...el, type: 'text' as const };
+      if (current) current.elements.push(asText);
+      else {
+        current = {
+          kind: 'section',
+          headingPath: path(),
+          sectionTitle: stack[stack.length - 1]?.text ?? null,
+          structuralRef: null,
+          elements: [asText],
+        };
+      }
       continue;
     }
     if (el.type === 'heading') {

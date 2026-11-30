@@ -92,6 +92,14 @@ function clean(value: string, max: number): string {
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
 }
 
+const PUBLICATION_NOTICE_RE =
+  /\b(?:portaria|ato|resolu[cç][aã]o|instru[cç][aã]o normativa|decreto|of[ií]cio|edital|extrato|lei)\s+publicad[oa]\s+no\s+portal\s+legisla(?:\s+goi[aá]s)?\s*[—–-]\s*clique\s+aqui\s+para\s+acessar\s+o\s+documento\.?\s*/giu;
+
+/** Tira o convite do site para abrir o PDF no Legisla. Não faz parte da ementa. */
+export function stripPublicationNotice(value: string): string {
+  return value.replace(PUBLICATION_NOTICE_RE, ' ').replace(/ {2,}/g, ' ').trim();
+}
+
 function documentTypeOf(title: string): DocumentType {
   if (/^\s*extrato\b/iu.test(title) || /^\s*edital\b/iu.test(title)) return 'outro';
   if (/\bportaria\b/iu.test(title)) return 'portaria';
@@ -119,7 +127,7 @@ function ementaOf(text: string, title: string, revokedBy: string | null): string
   body = body.replace(/\bESTADO DE GOI[AÁ]S\b/giu, ' ').replace(/\bDIRETORIA-GERAL DE POL[IÍ]CIA PENAL\b/giu, ' ');
   if (revokedBy) body = body.replace(REVOKED_RE, ' ');
   const stop = body.search(/\b(?:O|A)\s+DIRETOR|\bCONSIDERANDO\b|\bRESOLVE\b/iu);
-  const slice = (stop > 40 ? body.slice(0, stop) : body).replace(/\s+/g, ' ').trim();
+  const slice = stripPublicationNotice((stop > 40 ? body.slice(0, stop) : body).replace(/\s+/g, ' ').trim());
   const ementa = clean(slice, 4000);
   return ementa.length >= 20 ? ementa : null;
 }
@@ -183,6 +191,16 @@ export function parseWpPost(post: WpPostInput): ParsedSiteAct {
     category: categoryOf(post.categories),
     fingerprint: `${post.modified}\n${post.html}`,
   };
+}
+
+/**
+ * Publicações do site com a data errada.
+ * A Portaria nº 157, de 03 de maio de 2023, é a de 2024: o texto altera a Portaria nº 45, de 16 de fevereiro de 2024.
+ */
+export const IGNORED_WP_POST_IDS: readonly number[] = [165588];
+
+export function isIgnoredSitePost(wpPostId: number): boolean {
+  return IGNORED_WP_POST_IDS.includes(wpPostId);
 }
 
 const YEAR_ONLY_CITE = /portaria\s+n[ºo°.]*\s*\d{1,5}\s*,\s*de\s*20\d{2}(?!\d)/iu;

@@ -69,11 +69,11 @@ test('fluxo completo: upload → indexação → conversa com citação → desa
     await page.goto('/');
     await expect(page).toHaveURL(/\/chat$/);
     await expect(page.getByRole('heading', { name: 'Consulte os documentos institucionais' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Biblioteca' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Acervo' })).toBeVisible();
   });
 
   await test.step('2. enviar documento', async () => {
-    await page.getByRole('link', { name: 'Biblioteca' }).click();
+    await page.getByRole('link', { name: 'Acervo' }).click();
     await page.getByRole('link', { name: 'Enviar documentos' }).click();
     await page.getByTestId('file-input').setInputFiles({ name: `extintores-${nonce}.md`, mimeType: 'text/markdown', buffer: Buffer.from(docBody, 'utf8') });
     const item = page.getByTestId('upload-item');
@@ -88,7 +88,7 @@ test('fluxo completo: upload → indexação → conversa com citação → desa
     const item = page.getByTestId('upload-item');
     await expect(item.getByRole('link', { name: 'detalhes' })).toBeVisible({ timeout: 60_000 });
     const href = await item.getByRole('link', { name: 'detalhes' }).getAttribute('href');
-    state.documentId = /\/documentos\/([0-9a-f-]{36})/.exec(href ?? '')?.[1];
+    state.documentId = /\/acervo\/([0-9a-f-]{36})/.exec(href ?? '')?.[1];
     expect(state.documentId).toBeTruthy();
     await expect(item.getByText('Concluído')).toBeVisible({ timeout: 180_000 });
   });
@@ -151,7 +151,7 @@ test('fluxo completo: upload → indexação → conversa com citação → desa
   });
 
   await test.step('12. desativar documento', async () => {
-    await page.goto(`/documentos/${state.documentId}`);
+    await page.goto(`/acervo/${state.documentId}`);
     await page.getByRole('button', { name: 'Desativar' }).click();
     await expect(page.getByText('Desativado', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reativar' })).toBeVisible();

@@ -7,7 +7,7 @@ import {
   type EmbeddingProvider,
   type Reranker,
 } from '@rag/ai';
-import { getActiveEmbeddingModel, type Database, type EmbeddingModelRow } from '@rag/database';
+import { getActiveEmbeddingModel, listOpenAlterations, type Database, type EmbeddingModelRow } from '@rag/database';
 import {
   AppError,
   NO_EVIDENCE_MESSAGE,
@@ -261,13 +261,19 @@ export class RagEngine {
     const insufficient =
       retrieval.ranked.length === 0 ||
       (!retrieval.stats.rerankSkipped && !retrieval.stats.rerankFailed && (retrieval.evidenceScore ?? 0) < settings.grounding.minEvidenceScore);
+    const openAlterations = await listOpenAlterations(
+      this.deps.db,
+      [...new Set(retrieval.ranked.map((candidate) => candidate.documentId))],
+    );
+    const contextOpts = {
+      topK: settings.retrieval.finalTopK,
+      maxTokens: settings.retrieval.maxContextTokens,
+      maxChunksPerDocument: settings.retrieval.maxChunksPerDocument,
+      openAlterations,
+    };
 
     if (input.retrievalOnly) {
-      const context = buildContext(retrieval.ranked, {
-        topK: settings.retrieval.finalTopK,
-        maxTokens: settings.retrieval.maxContextTokens,
-        maxChunksPerDocument: settings.retrieval.maxChunksPerDocument,
-      });
+      const context = buildContext(retrieval.ranked, contextOpts);
       return {
         ...base_result,
         content: '',
@@ -298,11 +304,7 @@ export class RagEngine {
     }
 
     // 3. Contexto e geração
-    const context = buildContext(retrieval.ranked, {
-      topK: settings.retrieval.finalTopK,
-      maxTokens: settings.retrieval.maxContextTokens,
-      maxChunksPerDocument: settings.retrieval.maxChunksPerDocument,
-    });
+    const context = buildContext(retrieval.ranked, contextOpts);
     const sources = context.sources.map(toSourceDto);
     yield { type: 'sources', sources };
     yield { type: 'status', stage: 'generating' };

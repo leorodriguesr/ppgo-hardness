@@ -1,10 +1,20 @@
-import { dedupeCandidates, ementaListQuery, focusProcedureSection, formatEmentaAnswer, introducedFacts, needsContext, personNameCount, queryAsksForPeople, reciprocalRankFusion, withConversationTopic, type Candidate, type EmentaHit } from '@rag/rag';
+import { dedupeCandidates, ementaListQuery, focusProcedureSection, formatEmentaAnswer, introducedFacts, lexicalQueryText, needsContext, personNameCount, procedureHeadingTerms, queryAsksForPeople, reciprocalRankFusion, withConversationTopic, type Candidate, type EmentaHit } from '@rag/rag';
 import type { FusedCandidate } from '@rag/rag';
 import { describe, expect, it } from 'vitest';
 
 function fused(section: string, procedure: string, score: number): FusedCandidate {
   return { sectionTitle: section, headingPath: ['POP', procedure, section], rerankScore: score, content: section } as FusedCandidate;
 }
+
+describe('lexicalQueryText', () => {
+  it('acrescenta o termo oficial do POP quando a pergunta diz droga', () => {
+    expect(lexicalQueryText('visitante tentando entrar com droga')).toMatch(/entorpecente/);
+    expect(lexicalQueryText('apreensão de substâncias entorpecentes')).toBe('apreensão de substâncias entorpecentes');
+    expect(lexicalQueryText('efetivo da escolta')).toBe('efetivo da escolta');
+    expect(procedureHeadingTerms('visitante com droga')).toEqual(['entorpecente']);
+    expect(procedureHeadingTerms('efetivo da escolta')).toEqual([]);
+  });
+});
 
 describe('focusProcedureSection', () => {
   it('fica com o material do procedimento nomeado na pergunta', () => {
@@ -184,5 +194,14 @@ describe('reescrita segura de consulta', () => {
     expect(q.toLowerCase()).toContain('ac4');
     expect(q.toLowerCase()).toContain('agendar');
     expect(q.toLowerCase()).not.toContain('prioridade');
+  });
+
+  it('não traz o objeto da pergunta anterior quando a continuação troca o assunto', () => {
+    const q = withConversationTopic(
+      'e se o visitante estava com droga?',
+      'qual o procedimento se um visitante for encontrado com droga ao entrar no presídio',
+      [{ role: 'user', content: 'Encontrei um visitante tentando entrar no presídio com um celular, o que devo fazer?' }, { role: 'assistant', content: 'Confeccione o RAI.' }],
+    );
+    expect(q.toLowerCase()).not.toContain('celular');
   });
 });

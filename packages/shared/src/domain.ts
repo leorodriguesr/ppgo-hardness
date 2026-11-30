@@ -72,7 +72,7 @@ export const VALIDITY_STATUSES = ['vigente', 'revogado', 'substituido', 'expirad
 export type ValidityStatus = (typeof VALIDITY_STATUSES)[number];
 
 export const VALIDITY_STATUS_LABELS: Record<ValidityStatus, string> = {
-  vigente: 'Vigente',
+  vigente: 'Em vigor',
   revogado: 'Revogado',
   substituido: 'Substituído',
   expirado: 'Expirado',

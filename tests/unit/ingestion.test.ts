@@ -1,5 +1,5 @@
 import { access } from 'node:fs/promises';
-import { buildUnits, classifyLegalLine, classifyProcedureHeading, cleanLine, linearizeTable, parseElements, sanitizeFileName, validateUpload, withDocumentDescription, adoptAlternativePage, hasCorruptCharacters, readingIsHealthier, readPdfWithPdftotext, splitPdftotextPages } from '@rag/rag';
+import { buildUnits, classifyLegalLine, classifyProcedureHeading, cleanLine, isAllCapsTitle, linearizeTable, parseElements, plainTextToLines, sanitizeFileName, validateUpload, withDocumentDescription, adoptAlternativePage, hasCorruptCharacters, readingIsHealthier, readPdfWithPdftotext, splitPdftotextPages } from '@rag/rag';
 import type { ExtractedPage } from '@rag/rag';
 import { describe, expect, it } from 'vitest';
 
@@ -59,6 +59,29 @@ describe('estrutura normativa', () => {
     expect(material?.elements.map((e) => e.text).join(' ')).toContain('Chaves');
     expect(units[0]?.elements.map((e) => e.text).join(' ')).not.toContain('4.5 Revista');
     expect(units.find((u) => u.sectionTitle === 'ATIVIDADES CRÍTICAS')?.headingPath[1]).toBe('4.5 Revista em Estruturas Físicas das Celas');
+  });
+
+  it('mantém no trecho a frase em caixa alta do efetivo da escolta', () => {
+    expect(isAllCapsTitle('MATERIAL NECESSÁRIO')).toBe(true);
+    expect(isAllCapsTitle('DE ESCOLTA SERÁ COMPOSTA OBRIGATORIAMENTE POR 04 SERVIDORES.')).toBe(false);
+    const lines = plainTextToLines(
+      [
+        'PROCEDIMENTO OPERACIONAL PADRÃO Nº SISTEMA DE ESCOLTAS',
+        'SEQUÊNCIA DAS AÇÕES',
+        'EQUIPES DE AGENTES DE SEGURANÇA PENITENCIÁRIOS. J. CADA VIATURA',
+        'DE ESCOLTA SERÁ COMPOSTA OBRIGATORIAMENTE POR 04 SERVIDORES.',
+        'RESULTADOS ESPERADOS',
+      ].join('\n'),
+    );
+    const units = buildUnits(
+      parseElements(
+        [{ pageNumber: 73, lines, ocr: false, ocrConfidence: null, needsOcr: false }],
+        true,
+      ),
+    );
+    const hit = units.find((u) => u.elements.some((e) => e.text.includes('04 SERVIDORES')));
+    expect(hit?.elements.map((e) => e.text).join(' ')).toContain('COMPOSTA OBRIGATORIAMENTE POR 04 SERVIDORES');
+    expect(hit?.headingPath[0]).toMatch(/SISTEMA DE ESCOLTAS/);
   });
 
   it('mantém a tabela de nomes no artigo quando o cabeçalho da coluna quebrou a linha', () => {

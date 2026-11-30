@@ -396,6 +396,9 @@ export const catalogActs = pgTable(
     revokedBy: text('revoked_by'),
     siteCategory: text('site_category'),
     checkedAt: ts('checked_at'),
+    /** Pai que levou este ato ao chat. Nulo quando o ato entrou por si. */
+    joinedParentSource: text('joined_parent_source'),
+    joinedParentExternalId: integer('joined_parent_external_id'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -413,6 +416,8 @@ export const catalogActLinks = pgTable(
     childExternalId: integer('child_external_id').notNull(),
     kind: text('kind').notNull(),
     incorporated: boolean('incorporated').notNull().default(false),
+    evidenceQuote: text('evidence_quote'),
+    evidencePage: integer('evidence_page'),
     origin: text('origin').notNull(),
     createdAt: ts('created_at').notNull().defaultNow(),
   },

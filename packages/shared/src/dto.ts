@@ -76,6 +76,7 @@ export interface CatalogActDto {
   revokedBy: string | null;
   pageUrl: string | null;
   fileKind: 'legisla' | 'pdf' | null;
+  fileUrl: string | null;
   title: string;
   documentType: DocumentType;
   documentNumber: string | null;
@@ -92,8 +93,18 @@ export interface CatalogActDto {
   currentVersion: DocumentVersionDto | null;
   amendments: number;
   revocations: number;
-  /** Ato consolidado que já contém o texto deste, quando a ementa só trata dessa alteração. */
+  /** Ato consolidado cujo texto já contém este, comprovado por nota ou pelo trecho novo. */
   incorporatedInto: string | null;
+  /** Pai com a qual este ato entra no chat, quando a alteração ainda não está no texto dela. */
+  followsParent: string | null;
+  /** Alterações vigentes que entram no chat junto com este ato. */
+  companionCount: number;
+  /** Alterações que já entraram no chat por causa deste ato. */
+  joinedCount: number;
+  /** Portaria cuja ementa diz revogar este ato, ainda sem confirmação da fonte. */
+  revocationClaim: string | null;
+  /** Filhas encontradas pela busca, no formato fonte:id. A ramificação abre nelas. */
+  searchHits: string[];
 }
 
 export interface CatalogRelationAct {
@@ -106,8 +117,12 @@ export interface CatalogRelationAct {
   status: CatalogStatus;
   documentId: string | null;
   fileKind: 'legisla' | 'pdf' | null;
+  fileUrl: string | null;
   linkKind: 'alteracao' | 'revogacao';
   incorporated: boolean;
+  /** Trecho da pai que comprova a incorporação, quando houver. */
+  evidenceQuote: string | null;
+  evidencePage: number | null;
 }
 
 export interface CatalogRelationsDto {

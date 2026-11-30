@@ -92,16 +92,45 @@ export function readZipEntry(buf: Buffer, entryName: string, maxBytes = 50 * 102
   return null;
 }
 
+const isPdfSpace = (byte: number) => byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d || byte === 0x0c;
+const isWord = (byte: number | undefined) => byte !== undefined && ((byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a) || byte === 0x5f);
+
+/** Procura um token ASCII no PDF sem copiar o arquivo inteiro para uma string. */
+function findToken(buf: Buffer, token: string, accept: (buf: Buffer, at: number) => boolean): boolean {
+  const needle = Buffer.from(token);
+  let from = 0;
+  while (from < buf.length) {
+    const at = buf.indexOf(needle, from);
+    if (at < 0) return false;
+    if (accept(buf, at + needle.length)) return true;
+    from = at + 1;
+  }
+  return false;
+}
+
 function validatePdf(buf: Buffer, warnings: string[]): void {
   if (!startsWith(buf, [0x25, 0x50, 0x44, 0x46, 0x2d])) throw new AppError('UNSUPPORTED_MEDIA_TYPE', 'Arquivo não é um PDF válido (assinatura ausente)');
-  const tail = buf.subarray(Math.max(0, buf.length - 2048)).toString('latin1');
+  const tail = buf.subarray(Math.max(0, buf.length - 2048));
   if (!tail.includes('%%EOF')) throw new AppError('PROCESSING_ERROR', 'PDF corrompido ou truncado (marcador %%EOF ausente)');
-  const head = buf.toString('latin1');
-  if (/\/Encrypt\s/.test(head)) throw new AppError('PROCESSING_ERROR', 'PDF protegido por senha/criptografia não é suportado');
-  if (/\/(JavaScript|JS)\s*[(<\[]/.test(head) || /\/Launch\b/.test(head)) {
-    warnings.push('pdf_active_content');
+  if (findToken(buf, '/Encrypt', (_buf, at) => isPdfSpace(_buf[at] ?? 0))) {
+    throw new AppError('PROCESSING_ERROR', 'PDF protegido por senha/criptografia não é suportado');
   }
-  if (/\/EmbeddedFile\b/.test(head)) warnings.push('pdf_embedded_files');
+  const active =
+    findToken(buf, '/JavaScript', (data, at) => {
+      let i = at;
+      while (isPdfSpace(data[i] ?? 0)) i += 1;
+      const mark = data[i];
+      return mark === 0x28 || mark === 0x3c || mark === 0x5b;
+    }) ||
+    findToken(buf, '/JS', (data, at) => {
+      let i = at;
+      while (isPdfSpace(data[i] ?? 0)) i += 1;
+      const mark = data[i];
+      return mark === 0x28 || mark === 0x3c || mark === 0x5b;
+    }) ||
+    findToken(buf, '/Launch', (data, at) => !isWord(data[at]));
+  if (active) warnings.push('pdf_active_content');
+  if (findToken(buf, '/EmbeddedFile', (data, at) => !isWord(data[at]))) warnings.push('pdf_embedded_files');
 }
 
 function validateDocx(buf: Buffer, warnings: string[]): void {

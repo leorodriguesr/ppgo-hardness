@@ -1,6 +1,8 @@
 import {
+  discardIgnoredSitePosts,
   finishCatalogSync,
   getCatalogSyncState,
+  listAlterationStates,
   listCatalogProbe,
   markCatalogSyncRunning,
   nextUnalignedCatalogAct,
@@ -10,10 +12,10 @@ import {
   touchCatalogChecked,
   type CatalogProbeRow,
 } from '@rag/database';
-import { parseWpPost, type CatalogSyncDto, type WpPostInput } from '@rag/shared';
+import { catalogSyncReactions, isIgnoredSitePost, parseWpPost, type CatalogSyncDto, type WpPostInput } from '@rag/shared';
 import { sha256Hex } from '@rag/shared/server';
 import type { Database } from '@rag/database';
-import { actFileUrl, probeFileEtag } from './files';
+import { actFileUrl, loadCatalogActText, probeFileEtag } from './files';
 
 const SITE = 'https://www.policiapenal.go.gov.br';
 const ROOT_CATEGORY = 19;
@@ -24,12 +26,16 @@ export interface CatalogRefreshRequest {
   source: 'legisla' | 'site';
   externalId: number;
   etag: string | null;
-  reason: 'changed' | 'align';
+  reason: 'changed' | 'align' | 'relations' | 'companion';
+  /** Distingue a conferência do dia da conferência causada por uma filha nova. */
+  slot?: string;
+  joinedTo?: { source: 'legisla' | 'site'; externalId: number };
 }
 
 export interface CatalogSyncDeps {
   db: Database;
   enqueueRefresh: (request: CatalogRefreshRequest) => Promise<void>;
+  deleteStoredFile?: (key: string) => Promise<void>;
   signal?: AbortSignal;
 }
 
@@ -111,6 +117,8 @@ export async function syncCatalogSite(deps: CatalogSyncDeps): Promise<CatalogSyn
   await markCatalogSyncRunning(deps.db);
   const stats: CatalogSyncDto['stats'] = { seen: 0, created: 0, updated: 0, revoked: 0, queued: 0 };
   try {
+    const removedFiles = await discardIgnoredSitePosts(deps.db);
+    for (const key of removedFiles) await deps.deleteStoredFile?.(key).catch(() => {});
     const state = await getCatalogSyncState(deps.db);
     const names = await categoryNames(deps.signal);
     const ids = [ROOT_CATEGORY, ...names.keys()].filter((id, index, all) => all.indexOf(id) === index);
@@ -124,6 +132,7 @@ export async function syncCatalogSite(deps: CatalogSyncDeps): Promise<CatalogSyn
       const { body, totalPages } = await wpGet(path, deps.signal);
       const posts = JSON.parse(body) as WpPostJson[];
       for (const post of posts) {
+        if (isIgnoredSitePost(post.id)) continue;
         const input: WpPostInput = {
           id: post.id,
           link: post.link,
@@ -149,7 +158,26 @@ export async function syncCatalogSite(deps: CatalogSyncDeps): Promise<CatalogSyn
       await sleep(250, deps.signal);
     }
     stats.queued = (stats.queued ?? 0) + (await enqueueProbeChanges(deps));
-    await rebuildCatalogLinks(deps.db);
+    const before = await listAlterationStates(deps.db);
+    await rebuildCatalogLinks(deps.db, (source, externalId) => loadCatalogActText(deps.db, source, externalId));
+    const links = await listAlterationStates(deps.db);
+    const reactions = catalogSyncReactions(before, links, new Date().toISOString().slice(0, 10));
+    for (const parent of reactions.refreshParents) {
+      if (deps.signal?.aborted) break;
+      await deps.enqueueRefresh({ source: parent.source, externalId: parent.externalId, etag: null, reason: 'relations', slot: parent.slot });
+      stats.queued = (stats.queued ?? 0) + 1;
+    }
+    for (const child of reactions.companions) {
+      if (deps.signal?.aborted) break;
+      await deps.enqueueRefresh({
+        source: child.source,
+        externalId: child.externalId,
+        etag: null,
+        reason: 'companion',
+        joinedTo: child.joinedTo,
+      });
+      stats.queued = (stats.queued ?? 0) + 1;
+    }
     await finishCatalogSync(deps.db, stats, null);
     return stats;
   } catch (err) {

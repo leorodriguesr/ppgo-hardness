@@ -184,13 +184,6 @@ export function ChatView({ conversationId: initialId }: { conversationId?: strin
                     As respostas são baseadas exclusivamente nos documentos cadastrados, com citação da fonte e da página. Quando não houver base documental, o assistente informará.
                   </p>
                 </div>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {EXAMPLES.map((ex) => (
-                    <Button key={ex} variant="outline" size="sm" className="h-auto py-1.5 whitespace-normal" onClick={() => submit(ex)}>
-                      {ex}
-                    </Button>
-                  ))}
-                </div>
               </div>
             )}
             {messages.map((m) => (
@@ -208,7 +201,7 @@ export function ChatView({ conversationId: initialId }: { conversationId?: strin
         </div>
         <div className="border-t bg-background p-3">
           <form
-            className="mx-auto flex max-w-3xl items-end gap-2"
+            className="mx-auto flex max-w-3xl items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               submit();
@@ -231,7 +224,7 @@ export function ChatView({ conversationId: initialId }: { conversationId?: strin
                 rows={Math.min(6, Math.max(1, input.split('\n').length))}
                 maxLength={MAX_CHARS}
                 placeholder="Digite sua pergunta… (Enter envia, Shift+Enter quebra linha)"
-                className="w-full resize-none rounded-xl border border-input bg-background px-3.5 py-2.5 pr-14 text-sm shadow-xs placeholder:text-muted-foreground"
+                className="block w-full resize-none rounded-xl border border-input bg-background px-3.5 py-2.5 pr-14 text-sm shadow-xs placeholder:text-muted-foreground"
               />
               {input.length > MAX_CHARS * 0.8 && (
                 <span className="absolute right-3 bottom-2 text-[10px] text-muted-foreground">
@@ -249,9 +242,9 @@ export function ChatView({ conversationId: initialId }: { conversationId?: strin
               </Button>
             )}
           </form>
-          <p className="mx-auto mt-1.5 max-w-3xl text-center text-[11px] text-muted-foreground">
+          {/* <p className="mx-auto mt-1.5 max-w-3xl text-center text-[11px] text-muted-foreground">
             Confira sempre as fontes citadas. O assistente não substitui a leitura do documento oficial.
-          </p>
+          </p> */}
         </div>
       </div>
       {openSource && (

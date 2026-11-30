@@ -1,8 +1,8 @@
 import { sqlArray, type Database } from '@rag/database';
+import { eligibilitySql, type EffectiveFilters } from './filters';
 import type { AccessLevel, DocumentType, ValidityStatus } from '@rag/shared';
 import { sql, type SQL } from 'drizzle-orm';
-import { eligibilitySql, type EffectiveFilters } from './filters';
-import { extractIdentifiers, identifierTsQuery } from './lexical-query';
+import { extractIdentifiers, identifierTsQuery, lexicalQueryText, procedureHeadingTerms } from './lexical-query';
 
 export interface Candidate {
   chunkId: string;
@@ -35,6 +35,8 @@ export interface Candidate {
   lexicalScore?: number;
   lexicalRank?: number;
   referenceRank?: number;
+  /** Sequência do procedimento cujo título a pergunta citou por sinônimo. */
+  pinReason?: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -140,7 +142,7 @@ export async function lexicalSearch(
     WITH q AS (
       SELECT
         nullif(array_to_string(ARRAY(
-          SELECT quote_literal(lex) FROM unnest(tsvector_to_array(to_tsvector('pt_unaccent', ${params.query}))) AS lex
+          SELECT quote_literal(lex) FROM unnest(tsvector_to_array(to_tsvector('pt_unaccent', ${lexicalQueryText(params.query)}))) AS lex
           WHERE position(chr(92) in lex) = 0
         ), ' | '), '')::tsquery AS qpt,
         ${identSql} AS qid
@@ -154,7 +156,35 @@ export async function lexicalSearch(
       AND ${eligibilitySql(params.filters)}
     ORDER BY score DESC, c.id
     LIMIT ${params.limit}`);
-  return rows.map((r, i) => ({ ...toCandidate(r), lexicalScore: Number(r.score), lexicalRank: i + 1 }));
+  const main = rows.map((r) => ({ ...toCandidate(r), lexicalScore: Number(r.score) }));
+  const pinned = await procedureSequenceChunks(db, procedureHeadingTerms(params.query), params.filters, 4);
+  const pinnedIds = new Set(pinned.map((c) => c.chunkId));
+  return [...pinned, ...main.filter((c) => !pinnedIds.has(c.chunkId))]
+    .slice(0, params.limit)
+    .map((c, i) => ({ ...c, lexicalRank: i + 1 }));
+}
+
+/**
+ * A sequência do procedimento oficial entra na busca mesmo quando o corpo fala "preso"
+ * e a pergunta fala "visitante": o ts_rank fica com os trechos que repetem "visitante".
+ */
+async function procedureSequenceChunks(db: Database, terms: string[], filters: EffectiveFilters, limit: number): Promise<Candidate[]> {
+  if (terms.length === 0 || limit <= 0) return [];
+  const heading = sql.join(
+    terms.map((term) => sql`to_tsvector('pt_unaccent', heading_path_text(c.heading_path)) @@ plainto_tsquery('pt_unaccent', ${term})`),
+    sql` OR `,
+  );
+  const rows = await db.execute<Row>(sql`
+    SELECT ${SELECT_COLUMNS}
+    FROM document_chunks c
+    JOIN document_versions v ON v.id = c.version_id
+    JOIN documents d ON d.id = c.document_id
+    WHERE (${heading})
+      AND c.section_title ~* '^sequ'
+      AND ${eligibilitySql(filters)}
+    ORDER BY c.chunk_index
+    LIMIT ${limit}`);
+  return rows.map((r) => ({ ...toCandidate(r), pinReason: 'procedure-heading', lexicalScore: 1 }));
 }
 
 /**
@@ -197,6 +227,33 @@ export async function referenceSearch(
     ORDER BY d.id, c.chunk_index
     LIMIT ${params.limit}`);
   return rows.map((r, i) => ({ ...toCandidate(r), lexicalRank: undefined, referenceRank: i + 1 }));
+}
+
+/** Trechos do ato que a nota "Revogado pela…" cita, quando ele está no chat. */
+export async function revokingActChunks(db: Database, filters: EffectiveFilters, documentNumbers: string[], limitPerAct = 2): Promise<Candidate[]> {
+  const numbers = [...new Set(documentNumbers.map((number) => number.trim()).filter(Boolean))];
+  if (numbers.length === 0) return [];
+  const rows = await db.execute<Row>(sql`
+    SELECT ${SELECT_COLUMNS}
+    FROM document_chunks c
+    JOIN document_versions v ON v.id = c.version_id
+    JOIN documents d ON d.id = c.document_id
+    WHERE d.document_number = ANY(${sqlArray(numbers, 'text')})
+      AND c.content ~* 'revog'
+      AND ${eligibilitySql(filters)}
+    ORDER BY d.document_number, c.chunk_index
+    LIMIT ${numbers.length * limitPerAct}`);
+  const perAct = new Map<string, number>();
+  const kept: Candidate[] = [];
+  for (const row of rows) {
+    const candidate = toCandidate(row);
+    const key = candidate.documentNumber ?? candidate.documentId;
+    const count = perAct.get(key) ?? 0;
+    if (count >= limitPerAct) continue;
+    perAct.set(key, count + 1);
+    kept.push(candidate);
+  }
+  return kept;
 }
 
 /** Chunks vizinhos (mesma versão) para expansão de contexto. */

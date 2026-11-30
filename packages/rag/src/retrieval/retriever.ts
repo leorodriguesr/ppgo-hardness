@@ -1,11 +1,11 @@
 import type { EmbeddingProvider, Reranker } from '@rag/ai';
 import type { Database, EmbeddingModelRow } from '@rag/database';
-import type { RagSettings } from '@rag/shared';
+import { passageRevocations, type RagSettings } from '@rag/shared';
 import { Stopwatch } from '@rag/shared/server';
 import { trace } from '@opentelemetry/api';
 import type { EffectiveFilters } from './filters';
 import { dedupeCandidates, reciprocalRankFusion, type FusedCandidate } from './fusion';
-import { lexicalSearch, neighborChunks, referenceSearch, vectorSearch, withDocumentDescription, type Candidate } from './search';
+import { lexicalSearch, neighborChunks, referenceSearch, revokingActChunks, vectorSearch, withDocumentDescription, type Candidate } from './search';
 import { promptSafeContent } from '../security/injection';
 import { focusProcedureSection } from './focus';
 
@@ -137,8 +137,11 @@ export async function retrieve(
             .map((c) => ({ ...c, rerankScore: byId.get(c.chunkId) ?? 0 }))
             .sort((a, b) => b.rerankScore - a.rerankScore || b.fusedScore - a.fusedScore);
           rerankedCount = rescored.length;
-          ranked = rescored.filter((c) => c.rerankScore >= rerank.minScore);
-          evidenceScore = ranked[0]?.rerankScore ?? 0;
+          const passing = rescored.filter((c) => c.rerankScore >= rerank.minScore);
+          const pinned = rescored.filter((c) => c.pinReason && !passing.some((p) => p.chunkId === c.chunkId));
+          // A sequência do procedimento fica logo após o melhor trecho, senão o corte final a deixa de fora.
+          ranked = passing.length > 0 ? [passing[0]!, ...pinned, ...passing.slice(1)] : pinned;
+          evidenceScore = Math.max(passing[0]?.rerankScore ?? 0, pinned.length > 0 ? rerank.minScore : 0);
         } catch (err) {
           if (input.signal?.aborted) throw err;
           // Falha do reranker não derruba a resposta: segue com a ordem da fusão
@@ -154,6 +157,9 @@ export async function retrieve(
 
       if (r.expandNeighbors && ranked.length > 0) {
         ranked = await expandSplitArticles(deps.db, ranked, r.finalTopK);
+      }
+      if (ranked.length > 0) {
+        ranked = await expandRevokingActs(deps.db, ranked, input.filters, r.finalTopK);
       }
       if (ranked.length > 0 && queryAsksForPeople(input.query)) {
         ranked = await expandRollContinuation(deps.db, ranked);
@@ -226,6 +232,31 @@ async function expandRollContinuation(db: Database, ranked: FusedCandidate[]): P
   }
   if (extra.length === 0) return ranked;
   return [head, ...extra, ...ranked.slice(1)];
+}
+
+/**
+ * Quando um trecho diz "Revogado pela Portaria nº…", traz o ato citado se ele estiver no chat,
+ * logo depois desse trecho, para a resposta não ficar sem a regra nova.
+ */
+async function expandRevokingActs(db: Database, ranked: FusedCandidate[], filters: EffectiveFilters, topK: number): Promise<FusedCandidate[]> {
+  const head = ranked.slice(0, topK);
+  const presentNumbers = new Set(ranked.map((candidate) => candidate.documentNumber).filter((number): number is string => Boolean(number)));
+  const missing = [...new Set(head.flatMap((candidate) => passageRevocations(candidate.content)))].filter((number) => !presentNumbers.has(number));
+  if (missing.length === 0) return ranked;
+  const fetched = await revokingActChunks(db, filters, missing);
+  if (fetched.length === 0) return ranked;
+  const present = new Set(ranked.map((candidate) => candidate.chunkId));
+  const out: FusedCandidate[] = [];
+  for (const candidate of ranked) {
+    out.push(candidate);
+    const cited = new Set(passageRevocations(candidate.content));
+    for (const chunk of fetched) {
+      if (!chunk.documentNumber || !cited.has(chunk.documentNumber) || present.has(chunk.chunkId)) continue;
+      present.add(chunk.chunkId);
+      out.push({ ...chunk, fusedScore: candidate.fusedScore * 0.99, rerankScore: candidate.rerankScore });
+    }
+  }
+  return out;
 }
 
 /**

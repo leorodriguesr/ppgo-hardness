@@ -1,4 +1,4 @@
-import { getCatalogRelations, getCatalogSyncState, listCatalogActs } from '@rag/database';
+import { confirmCatalogRevocation, getCatalogRelations, getCatalogSyncState, listCatalogActs } from '@rag/database';
 import { allowedAccessLevels, catalogListQuerySchema, uuidSchema } from '@rag/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -45,6 +45,19 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ deps: AppDeps }> = async (ap
     }
     return reply.status(202).send({ queued: true });
   });
+
+  app.post(
+    '/catalog/:externalId/revoke',
+    {
+      onRequest: requireRole('admin'),
+      schema: { params: z.object({ externalId: z.coerce.number().int().positive() }), querystring: sourceSchema, tags: ['catalogo'] },
+    },
+    async (req, reply) => {
+      const confirmed = await confirmCatalogRevocation(deps.runtime.db, req.params.externalId, req.query.source);
+      if (!confirmed) return reply.status(409).send({ message: 'Não há revogação pendente de confirmação para este ato.' });
+      return { revoked: true };
+    },
+  );
 
   app.post(
     '/catalog/:externalId/ingest',

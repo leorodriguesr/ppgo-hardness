@@ -28,6 +28,7 @@ export function reciprocalRankFusion(
         existing.lexicalScore ??= c.lexicalScore;
         existing.lexicalRank ??= c.lexicalRank;
         existing.referenceRank ??= c.referenceRank;
+        existing.pinReason ??= c.pinReason;
       } else {
         byId.set(c.chunkId, { ...c, fusedScore: contribution });
       }

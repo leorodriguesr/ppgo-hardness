@@ -3,13 +3,16 @@ import {
   addProcessingEvent,
   buildContextHeader,
   completeVersion,
+  detachCatalogDocument,
   ensureVectorIndex,
   failVersion,
   getActiveEmbeddingModel,
   getDocumentRow,
   getVersionChunksForEmbedding,
   getVersionRow,
+  hardDeleteDocument,
   promoteVersion,
+  settleIndexedParent,
   replaceChunks,
   replacePages,
   updateStage,
@@ -20,6 +23,7 @@ import { isAppError, stageProgress, type FileFormat, type ProcessingStatus, type
 import type { Logger } from '@rag/shared/server';
 import type { StorageAdapter } from '@rag/storage';
 import type { Sql } from 'postgres';
+import { loadCatalogActText } from '../catalog/files';
 import { finalizeChunks } from '../chunking/finalize';
 import { createChunker } from '../chunking/strategies';
 import { embedChunks } from '../embedding/embedder';
@@ -331,6 +335,12 @@ export class IngestionPipeline {
         processingMs: durationMs,
       });
       await promoteVersion(db, version.id);
+      const contained = await settleIndexedParent(db, doc.id, (source, externalId) => loadCatalogActText(db, source, externalId)).catch(() => []);
+      for (const childId of contained) {
+        await detachCatalogDocument(db, childId);
+        const removed = await hardDeleteDocument(db, childId);
+        for (const key of removed?.storageKeys ?? []) await this.deps.storage.delete(key).catch(() => {});
+      }
       await addProcessingEvent(db, ids, 'completed', `Documento disponível para consulta (${(durationMs / 1000).toFixed(1)} s)`);
       logger.info({ versionId: version.id, chunks: chunks.length, durationMs }, 'ingestion completed');
       return {

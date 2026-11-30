@@ -24,6 +24,23 @@ export function extractIdentifiers(query: string): ExtractedIdentifiers {
   return { actNumbers: uniq(actNumbers), articles: uniq(articles), acronyms: uniq(acronyms), numbers: uniq(numbers) };
 }
 
+/**
+ * O POP nomeia o assunto pelo termo oficial. "Droga" não casa com "substâncias entorpecentes"
+ * e a sequência do procedimento fica fora dos candidatos lexicais.
+ */
+const LEXICAL_EXPANSIONS: { when: RegExp; add: string }[] = [{ when: /\bdrogas?\b/i, add: 'entorpecente' }];
+
+export function lexicalQueryText(query: string): string {
+  const folded = unaccent(query);
+  const extra = procedureHeadingTerms(query).filter((add) => !folded.includes(unaccent(add)));
+  return extra.length ? `${query} ${extra.join(' ')}` : query;
+}
+
+/** Termo oficial do procedimento que a pergunta citou por um sinônimo. */
+export function procedureHeadingTerms(query: string): string[] {
+  return LEXICAL_EXPANSIONS.filter((e) => e.when.test(query)).map((e) => e.add);
+}
+
 const quote = (lexeme: string) => `'${unaccent(lexeme).toLowerCase().replace(/'/g, "''").replace(/\\/g, '')}'`;
 
 /** Monta a tsquery (texto) de identificadores, ou null se não houver nenhum. */

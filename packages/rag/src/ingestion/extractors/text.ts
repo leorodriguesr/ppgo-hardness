@@ -1,4 +1,5 @@
 import type { FileFormat } from '@rag/shared';
+import { isAllCapsTitle } from '../structure';
 import type { ExtractedDocument, ExtractedLine, ExtractOptions, Extractor } from './types';
 import { usableChars } from './types';
 
@@ -52,9 +53,7 @@ export function markdownToLines(md: string): ExtractedLine[] {
 export function plainTextToLines(text: string): ExtractedLine[] {
   return text.split('\n').map((raw) => {
     const line = raw.trim();
-    const letters = line.replace(/[^\p{L}]/gu, '');
-    const caps = letters.length >= 4 && line.length <= 140 && letters === letters.toLocaleUpperCase('pt-BR');
-    if (line && caps && !/[;,]$/.test(line)) return { text: line, kind: 'heading' as const, level: 2 };
+    if (line && isAllCapsTitle(line)) return { text: line, kind: 'heading' as const, level: 2 };
     return { text: line, kind: 'text' as const };
   });
 }

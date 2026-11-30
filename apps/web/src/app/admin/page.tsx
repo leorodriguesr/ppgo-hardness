@@ -195,7 +195,7 @@ export default function AdminDashboard() {
           <CardContent className="space-y-2">
             {d?.recentDocuments.map((doc) => (
               <div key={doc.id} className="flex items-center gap-3 text-sm">
-                <Link href={`/documentos/${doc.id}`} className="min-w-0 flex-1 truncate hover:underline">
+                <Link href={`/acervo/${doc.id}`} className="min-w-0 flex-1 truncate hover:underline">
                   {doc.title}
                 </Link>
                 <ProcessingStatus version={doc.currentVersion} compact />

@@ -123,7 +123,7 @@ export function SourcePanel({ open, onClose }: { open: OpenSource | null; onClos
             </a>
           </Button>
           <Button asChild variant="ghost" size="sm">
-            <Link href={`/documentos/${d.document.id}`}>Ver documento</Link>
+            <Link href={`/acervo/${d.document.id}`}>Ver documento</Link>
           </Button>
         </div>
       )}

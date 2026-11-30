@@ -51,7 +51,7 @@ function LiveStatus({ documentId }: { documentId: string }) {
       <ProcessingStatus version={v} compact />
       {v?.status === 'error' && <span className="text-xs text-destructive">{v.errorMessage}</span>}
       {v?.status === 'completed' && <span className="text-xs text-muted-foreground">{v.chunkCount} trechos indexados</span>}
-      <Link href={`/documentos/${documentId}`} className="text-xs text-primary hover:underline">
+      <Link href={`/acervo/${documentId}`} className="text-xs text-primary hover:underline">
         detalhes
       </Link>
     </div>
@@ -136,8 +136,8 @@ export default function UploadPage() {
   return (
     <div className="mx-auto flex h-full max-w-5xl flex-col gap-4 overflow-y-auto p-4 md:p-6">
       <div>
-        <Link href="/documentos" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-4" /> Biblioteca
+        <Link href="/acervo" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" /> Acervo
         </Link>
         <h1 className="mt-1 text-xl font-semibold">Enviar documentos</h1>
         <p className="text-sm text-muted-foreground">PDF, DOCX, TXT ou MD até {formatBytes(maxBytes)} cada. O conteúdo é validado pela assinatura do arquivo; macros e scripts nunca são executados.</p>
@@ -230,7 +230,7 @@ export default function UploadPage() {
                   <p className="mt-2 text-xs text-foreground">
                     Arquivo duplicado: {i.state.reason}{' '}
                     {i.state.documentId && (
-                      <Link className="text-primary hover:underline" href={`/documentos/${i.state.documentId}`}>
+                      <Link className="text-primary hover:underline" href={`/acervo/${i.state.documentId}`}>
                         ver documento existente
                       </Link>
                     )}

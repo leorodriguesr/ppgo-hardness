@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AppError } from '@rag/shared';
 import type { ExtractedDocument, ExtractedLine, ExtractedPage, ExtractOptions, Extractor } from './types';
+import { isAllCapsTitle } from '../structure';
 import { textItemsSkippingStruck } from '../struck-text';
 import { isUnreadableText, usableChars } from './types';
 
@@ -81,8 +82,7 @@ function median(values: number[]): number {
 }
 
 function isAllCapsHeading(text: string): boolean {
-  const letters = text.replace(/[^\p{L}]/gu, '');
-  return letters.length >= 4 && text.length <= 140 && letters === letters.toLocaleUpperCase('pt-BR') && !/[;,]$/.test(text);
+  return isAllCapsTitle(text);
 }
 
 export class PdfExtractor implements Extractor {
